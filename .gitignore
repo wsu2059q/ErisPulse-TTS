@@ -17,3 +17,4 @@ data/
 *.opus
 *.pcm
 config/
+logs/

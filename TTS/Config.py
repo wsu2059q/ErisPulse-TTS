@@ -102,6 +102,9 @@ class TTSConfig(BaseConfig):
         "cache_dir", "音频缓存目录", "cache", 2))
     cache_max_files: int = field(default=500, metadata=_desc(
         "cache_max_files", "缓存文件上限（超出按修改时间淘汰最旧，0 不限制）", "cache", 3, "number"))
+    cache_max_mb: int = field(default=200, metadata=_desc(
+        "cache_max_mb", "缓存总容量上限（MB，超出按修改时间淘汰最旧，0 不限制）。语音消息单条约 20-100KB，默认 200MB 约够 2000-10000 条",
+        "cache", 4, "number"))
 
     @classmethod
     def field_map(cls) -> dict:

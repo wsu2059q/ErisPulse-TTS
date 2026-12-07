@@ -50,20 +50,41 @@ class AudioCache:
         return path
 
     def prune(self) -> int:
-        """按修改时间淘汰最旧文件，返回删除数量。"""
-        limit = int(getattr(self.config, "cache_max_files", 500) or 0)
-        if limit <= 0:
+        """按修改时间淘汰最旧文件（条数与总容量双上限），返回删除数量。"""
+        limit_files = int(getattr(self.config, "cache_max_files", 500) or 0)
+        limit_mb = float(getattr(self.config, "cache_max_mb", 200) or 0)
+        if limit_files <= 0 and limit_mb <= 0:
             return 0
         directory = self.directory()
         try:
             files = [p for p in directory.glob("*") if p.is_file()]
         except OSError:
             return 0
-        if len(files) <= limit:
+        if not files:
             return 0
-        files.sort(key=lambda p: p.stat().st_mtime)
+        try:
+            files.sort(key=lambda p: p.stat().st_mtime)
+            sizes = {p: p.stat().st_size for p in files}
+        except OSError:
+            return 0
+
+        stale = set()
+        if limit_files > 0 and len(files) > limit_files:
+            stale.update(files[: len(files) - limit_files])
+        if limit_mb > 0:
+            budget = limit_mb * 1024 * 1024
+            total = sum(sizes.values())
+            for path in files:
+                if total <= budget:
+                    break
+                if path in stale:
+                    continue
+                total -= sizes[path]
+                stale.add(path)
+        if not stale:
+            return 0
         removed = 0
-        for path in files[: len(files) - limit]:
+        for path in sorted(stale, key=lambda p: p.stat().st_mtime if p.exists() else 0):
             try:
                 path.unlink()
                 removed += 1

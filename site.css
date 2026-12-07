@@ -96,7 +96,7 @@ html[data-theme="light"] .ico-moon { display: none; }
 
 p code, li code, td code, .chat-raw code { padding: 1px 7px; border-radius: 6px; background: var(--inline-code); color: var(--accent); font-size: 0.92em; }
 
-.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin: 16px 0; }
 .card { padding: 22px 24px; }
 .card h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; font-size: 16px; }
 .card > p { margin: 0; color: var(--tx-s); font-size: 14px; line-height: 1.75; }
@@ -113,7 +113,6 @@ p code, li code, td code, .chat-raw code { padding: 1px 7px; border-radius: 6px;
 }
 .callout + .card { margin-top: 16px; }
 .section > .card { margin-top: 16px; }
-.section > .grid-2 + .card { margin-top: 0; }
 .grid-2 + .callout { margin-top: 16px; }
 .content > .callout { margin-top: 0; }
 .callout strong { color: var(--tx-p); }
@@ -173,15 +172,14 @@ p code, li code, td code, .chat-raw code { padding: 1px 7px; border-radius: 6px;
 
 .rules { margin: 0; padding-left: 20px; color: var(--tx-s); font-size: 14px; line-height: 1.9; }
 
-/* ---------- 小eris：右下角固定看板娘（不占文档流，不撑高容器） ---------- */
-.mascot {
-    position: fixed; right: 16px; bottom: 16px; z-index: 6;
-    width: 118px; pointer-events: none;
-    filter: drop-shadow(0 6px 16px rgba(15, 23, 42, 0.35));
-}
-@media (max-width: 900px) {
-    .mascot { width: 88px; right: 10px; bottom: 10px; }
-}
+/* ---------- 小eris 表情：分节放置，sing/yay 绝对定位不占布局 ---------- */
+.emote { border-radius: 14px; box-shadow: var(--sh); }
+#speak { position: relative; }
+.emote-sing { position: absolute; right: 10px; top: -12px; width: 100px; transform: rotate(4deg); }
+.sec-head { display: flex; align-items: center; gap: 16px; }
+.sec-head .emote { margin-left: auto; margin-right: 10px; width: 96px; }
+.foot { position: relative; }
+.emote-yay { position: absolute; right: 16px; top: -30px; width: 62px; transform: rotate(-4deg); }
 
 /* ---------- 试听气泡 ---------- */
 .msg.bot { cursor: pointer; transition: border-color var(--ease) 0.2s, background var(--ease) 0.2s; }
@@ -217,8 +215,8 @@ p code, li code, td code, .chat-raw code { padding: 1px 7px; border-radius: 6px;
     .grid-2 { grid-template-columns: 1fr; }
     .card { padding: 18px; }
     .section { margin-top: 36px; }
-    .emote-hero { width: 96px; right: 0; }
     .emote-sing, .sec-head .emote { width: 76px; }
+    .emote-yay { width: 50px; top: -24px; }
 }
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }

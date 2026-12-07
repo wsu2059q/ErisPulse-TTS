@@ -157,21 +157,21 @@ def make_config(**overrides):
     return TTSConfig(**overrides)
 
 
-def make_main(**overrides):
-    """构造离线 Main：替换 sdk 为替身（不走框架单例）。"""
+def make_main(http=None, **overrides):
+    """构造离线 Main：替换 sdk 为替身（不走框架单例）；http 指定桩客户端，省略则按配置建提供方客户端。"""
     from TTS.Main import Main
 
     main = Main()
-    sdk = FakeSDK(adapters={"onebot11": FakeAdapter()})
+    sdk = FakeSDK(http=http, adapters={"onebot11": FakeAdapter()})
     main.sdk = sdk
     config_overrides = {"api_key": "test-key"}
     config_overrides.update(overrides)
     main.cfg = make_config(**config_overrides)
     from TTS.cache import AudioCache
-    from TTS.provider import SpeechClient
+    from TTS.provider import create_client
 
     main.logger = sdk.logger
-    main.client = SpeechClient(sdk, main.cfg, sdk.logger)
+    main.client = create_client(sdk, main.cfg, sdk.logger)
     main.cache = AudioCache(main.cfg, sdk.logger)
     return main
 

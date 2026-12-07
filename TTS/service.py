@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import texts
 from .cache import AudioCache
-from .provider import SpeechClient, SpeechError, split_text, system_voices
+from .provider import SpeechClient, SpeechError, registered_providers, split_text
 
 # QvQChat 生态约定：模块自声明访问级别
 ACCESS = {
@@ -26,9 +26,11 @@ SCHEMAS = {
             "platform": {"type": "string", "description": "目标平台名（如 onebot11）"},
             "target_id": {"type": "string", "description": "目标会话 id（群号或用户号）"},
             "target_type": {"type": "string", "enum": ["group", "user"], "description": "群聊 group / 私聊 user", "default": "group"},
-            "voice": {"type": "string", "description": "音色（系统预设需带模型前缀，或克隆音色的 uri；留空用默认音色）"},
-            "speed": {"type": "number", "description": "语速 0.25-4.0，留空用配置"},
-            "emotion": {"type": "string", "description": "情感（如 高兴/悲伤/温柔；SiliconFlow CosyVoice 支持，其他提供方忽略）"},
+            "voice": {"type": "string", "description": "音色（系统预设需带模型前缀，或克隆音色的 uri；dashscope 填音色 ID；留空用默认音色）"},
+            "speed": {"type": "number", "description": "语速倍率（1.0 为原始语速），留空用配置"},
+            "emotion": {"type": "string", "description": "情感（如 高兴/悲伤/温柔），按 emotion_template 转成风格指令"},
+            "pitch": {"type": "number", "description": "音调倍率（1.0 为原始音调），留空用配置；dashscope 支持，其他提供方忽略"},
+            "instruction": {"type": "string", "description": "风格指令（自然语言，如「轻声说话，语速平稳」），留空用配置"},
             "account": {"type": "string", "description": "发送账户 id（多账户后端必填以指定哪个 bot 发送；留空用适配器默认账户）"},
         },
         "required": ["text", "platform", "target_id"],
@@ -38,8 +40,10 @@ SCHEMAS = {
         "properties": {
             "text": {"type": "string", "description": "要合成的文本"},
             "voice": {"type": "string", "description": "音色（留空用默认）"},
-            "speed": {"type": "number", "description": "语速 0.25-4.0"},
-            "emotion": {"type": "string", "description": "情感"},
+            "speed": {"type": "number", "description": "语速倍率，留空用配置"},
+            "emotion": {"type": "string", "description": "情感，按 emotion_template 转成风格指令"},
+            "pitch": {"type": "number", "description": "音调倍率，留空用配置；dashscope 支持，其他提供方忽略"},
+            "instruction": {"type": "string", "description": "风格指令（自然语言），留空用配置"},
         },
         "required": ["text"],
     },
@@ -75,7 +79,8 @@ class ServiceMixin:
 
     # ==================== 合成核心 ====================
 
-    async def _synthesize_segments(self, text: str, voice: str = "", speed=None, emotion: str = "") -> tuple[list[str], int, int]:
+    async def _synthesize_segments(self, text: str, voice: str = "", speed=None, emotion: str = "",
+                                   pitch=None, instruction: str = "") -> tuple[list[str], int, int]:
         """合成（带缓存），返回 (文件路径列表, 字符数, 缓存命中数)。"""
         chunks = split_text(
             text,
@@ -91,27 +96,30 @@ class ServiceMixin:
         cached = 0
         for chunk in chunks:
             key = AudioCache.key(
-                self.client.base_url, getattr(self.cfg, "model", ""), effective_voice,
-                rate, emotion, fmt, chunk,
+                type(self.client).__name__, self.client.base_url, getattr(self.cfg, "model", ""), effective_voice,
+                rate, pitch, emotion, instruction, fmt, chunk,
             )
             hit = self.cache.read(key, fmt)
             if hit is not None:
                 cached += 1
                 paths.append(str(hit))
                 continue
-            data = await self.client.synthesize(chunk, voice=voice, speed=rate, emotion=emotion)
+            data = await self.client.synthesize(chunk, voice=voice, speed=rate, emotion=emotion,
+                                                pitch=pitch, instruction=instruction)
             path = self.cache.write(key, fmt, data)
             paths.append(str(path))
         return paths, len("".join(chunks)), cached
 
     # ==================== 服务实现 ====================
 
-    async def tts_synthesize(self, text: str = "", voice: str = "", speed=None, emotion: str = "", **_) -> dict:
+    async def tts_synthesize(self, text: str = "", voice: str = "", speed=None, emotion: str = "",
+                             pitch=None, instruction: str = "", **_) -> dict:
         text = str(text or "").strip()
         if not text:
             return {"ok": False, "error": texts.t("empty_text")}
         try:
-            paths, chars, cached = await self._synthesize_segments(text, voice=voice, speed=speed, emotion=emotion)
+            paths, chars, cached = await self._synthesize_segments(
+                text, voice=voice, speed=speed, emotion=emotion, pitch=pitch, instruction=instruction)
         except SpeechError as e:
             return {"ok": False, "error": texts.t("synth_failed", error=e)}
         except Exception as e:
@@ -124,11 +132,14 @@ class ServiceMixin:
             "chars": chars,
             "cached": cached,
             "segments": len(paths),
+            # 当前提供方不支持、本次未进入请求的参数
+            "ignored": self.client.ignored_params(pitch=pitch, emotion=emotion, instruction=instruction),
         }
 
     async def tts_speak(self, text: str = "", platform: str = "", target_id: str = "",
                         target_type: str = "group", voice: str = "", speed=None,
-                        emotion: str = "", account: str = "", **_) -> str:
+                        emotion: str = "", pitch=None, instruction: str = "",
+                        account: str = "", **_) -> str:
         text = str(text or "").strip()
         if not text:
             return texts.t("empty_text")
@@ -141,7 +152,8 @@ class ServiceMixin:
         if adapter is None:
             return texts.t("send_failed", error=f"adapter not found: {platform}")
         try:
-            paths, _, _ = await self._synthesize_segments(text, voice=voice, speed=speed, emotion=emotion)
+            paths, _, _ = await self._synthesize_segments(
+                text, voice=voice, speed=speed, emotion=emotion, pitch=pitch, instruction=instruction)
         except SpeechError as e:
             return texts.t("synth_failed", error=e)
         except Exception as e:
@@ -182,14 +194,16 @@ class ServiceMixin:
         return texts.t("send_failed", error=last_error or "unknown")
 
     async def tts_voices(self, **_) -> dict:
-        model = str(getattr(self.cfg, "model", "") or "")
         result = {
             "ok": True,
-            "model": model,
+            "provider": self.client.name,
+            "model": str(getattr(self.cfg, "model", "") or ""),
             "default_voice": str(getattr(self.cfg, "default_voice", "") or ""),
-            "system": system_voices(model),
+            "system": self.client.system_voices(),
             "custom": [],
         }
+        if not self.client.manages_voices:
+            return result
         try:
             result["custom"] = await self.client.list_voices()
         except Exception as e:
@@ -198,6 +212,8 @@ class ServiceMixin:
         return result
 
     async def tts_clone(self, name: str = "", audio: str = "", text: str = "", model: str = "", **_) -> dict:
+        if not self.client.manages_voices:
+            return {"ok": False, "error": texts.t("voice_mgmt_unsupported")}
         name = str(name or "").strip()
         audio = str(audio or "").strip()
         text = str(text or "").strip()
@@ -218,6 +234,8 @@ class ServiceMixin:
         return {"ok": True, "uri": uri, "message": texts.t("clone_ok", uri=uri)}
 
     async def tts_delete_voice(self, uri: str = "", **_) -> dict:
+        if not self.client.manages_voices:
+            return {"ok": False, "error": texts.t("voice_mgmt_unsupported")}
         uri = str(uri or "").strip()
         if not uri:
             return {"ok": False, "error": texts.t("delete_need_uri")}
@@ -228,14 +246,19 @@ class ServiceMixin:
         return {"ok": True, "message": texts.t("delete_ok", uri=uri)}
 
     async def tts_status(self, **_) -> dict:
+        available = not getattr(self.client, "unavailable", False)
         return {
-            "ok": bool(str(getattr(self.cfg, "api_key", "") or "").strip()),
-            "provider": str(getattr(self.cfg, "provider", "") or ""),
+            "ok": available and bool(str(getattr(self.cfg, "api_key", "") or "").strip()),
+            "provider": self.client.name,
+            "providers": registered_providers(),
+            "supported_params": sorted(self.client.supports),
+            "voice_management": bool(self.client.manages_voices),
             "base_url": self.client.base_url,
             "model": str(getattr(self.cfg, "model", "") or ""),
             "default_voice": str(getattr(self.cfg, "default_voice", "") or ""),
             "response_format": str(getattr(self.cfg, "response_format", "") or ""),
             "cache": self.cache.stats(),
+            "error": getattr(self.client, "error", ""),
             "hint": texts.t(
                 "model_hint",
                 model=getattr(self.cfg, "model", ""),

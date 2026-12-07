@@ -1,6 +1,6 @@
-"""OpenAI 兼容语音合成客户端（默认 SiliconFlow / CosyVoice2）。
+"""语音合成提供方：公共基类、OpenAI 兼容实现与提供方工厂。
 
-只依赖 sdk.client（aiohttp 封装），不引入额外 SDK：
+OpenAI 兼容提供方（默认 SiliconFlow / CosyVoice2）只依赖 sdk.client（aiohttp 封装），不引入额外 SDK：
 - POST {base}/audio/speech           合成（返回音频二进制）
 - GET  {base}/audio/voice/list       音色列表
 - POST {base}/uploads/audio/voice    上传/克隆音色
@@ -11,11 +11,13 @@ from __future__ import annotations
 import base64
 import mimetypes
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 PRESETS = {
     "siliconflow": "https://api.siliconflow.cn/v1",
     "openai": "https://api.openai.com/v1",
+    "dashscope": "https://dashscope.aliyuncs.com",
 }
 
 # 硅基流动系统预置音色（使用时需带模型前缀，由 system_voices 拼接）
@@ -102,7 +104,19 @@ class SpeechError(RuntimeError):
     pass
 
 
-class SpeechClient:
+class BaseSpeechClient:
+    """提供方客户端基类：鉴权、超时与 HTTP 收发由各提供方共用"""
+
+    #: 提供方标识（与配置项 provider 的取值一致）
+    name: str = ""
+    #: 进入请求的合成参数名；不在此集合内的参数被忽略
+    supports: frozenset[str] = frozenset()
+    #: 是否支持在模块内列出 / 克隆 / 删除音色
+    manages_voices: bool = False
+    #: 提供方不可用（未注册或加载失败）；为 True 时 error 给出原因
+    unavailable: bool = False
+    error: str = ""
+
     def __init__(self, sdk, config, logger=None):
         self.sdk = sdk
         self.config = config
@@ -121,22 +135,38 @@ class SpeechClient:
     def _timeout(self) -> float:
         return float(getattr(self.config, "timeout", 60) or 60)
 
-    async def _request(self, method: str, path: str, *, json_body: dict | None = None):
+    async def _request(self, method: str, path: str, *, json_body: dict | None = None,
+                       headers: dict | None = None):
         client = getattr(self.sdk, "client", None)
         if client is None:
             raise SpeechError("sdk.client unavailable")
+        merged = self._headers()
+        if headers:
+            merged.update(headers)
         url = f"{self.base_url}{path}"
-        kwargs = {"headers": self._headers(), "timeout": self._timeout()}
+        kwargs = {"headers": merged, "timeout": self._timeout()}
         if json_body is not None:
             kwargs["json"] = json_body
-        func = getattr(client, method)
-        return await func(url, **kwargs)
+        return await getattr(client, method)(url, **kwargs)
+
+    async def _download(self, url: str) -> bytes:
+        """下载音频地址：不带鉴权头"""
+        client = getattr(self.sdk, "client", None)
+        if client is None:
+            raise SpeechError("sdk.client unavailable")
+        response = await client.get(url, timeout=self._timeout())
+        status = self._status(response)
+        raw = await self._read_bytes(response)
+        if status == 200 and raw:
+            return raw
+        raise SpeechError(f"HTTP {status} downloading audio")
 
     @staticmethod
     def _status(response) -> int:
         return int(getattr(response, "status", 200) or 200)
 
-    async def _read_bytes(self, response) -> bytes:
+    @staticmethod
+    async def _read_bytes(response) -> bytes:
         read = getattr(response, "read", None)
         return await read() if callable(read) else b""
 
@@ -149,10 +179,48 @@ class SpeechClient:
             except Exception:
                 return ""
 
+    @staticmethod
+    async def _json(response) -> dict:
+        try:
+            data = await response.json()
+        except Exception:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def system_voices(self) -> list[dict]:
+        """本提供方内置的系统预置音色（无内置清单时为空列表）"""
+        return []
+
+    def ignored_params(self, **given) -> list[str]:
+        """返回本次显式传入、但本提供方不支持的参数名"""
+        return sorted(
+            name for name, value in given.items()
+            if value not in (None, "", 0, 0.0) and name not in self.supports
+        )
+
+
+class SpeechClient(BaseSpeechClient):
+    """OpenAI 兼容 /audio/speech 提供方（SiliconFlow / OpenAI / 自定义端点）"""
+
+    name = "openai"
+    # pitch 不在支持集合内：该协议没有音调参数
+    _SUPPORTS = frozenset({"speed", "emotion", "instruction"})
+    manages_voices = True
+
+    @property
+    def supports(self) -> frozenset[str]:
+        # 带内前缀随 emotion_template 关闭
+        if str(getattr(self.config, "emotion_template", "") or "").strip():
+            return self._SUPPORTS
+        return self._SUPPORTS - {"emotion", "instruction"}
+
+    def system_voices(self) -> list[dict]:
+        return system_voices(str(getattr(self.config, "model", "") or ""))
+
     # ==================== 合成 ====================
 
     def build_payload(self, text: str, voice: str = "", speed: float | None = None,
-                      emotion: str = "") -> dict:
+                      emotion: str = "", pitch: float | None = None, instruction: str = "") -> dict:
         payload: dict = {
             "model": str(getattr(self.config, "model", "") or ""),
             "input": str(text or ""),
@@ -175,7 +243,7 @@ class SpeechClient:
         rate_hz = int(getattr(self.config, "sample_rate", 0) or 0)
         if rate_hz:
             payload["sample_rate"] = rate_hz
-        style = self._emotion_prefix(emotion)
+        style = self._style_prefix(emotion, instruction)
         if style:
             payload["input"] = style + payload["input"]
         return payload
@@ -191,6 +259,13 @@ class SpeechClient:
             instruction = f"{template}{emotion}"
         return instruction + "<|endofprompt|>"
 
+    def _style_prefix(self, emotion: str, instruction: str) -> str:
+        """情感或风格指令 → CosyVoice 带内前缀；emotion_template 留空时关闭"""
+        prefix = self._emotion_prefix(emotion)
+        if not prefix and instruction and str(getattr(self.config, "emotion_template", "") or "").strip():
+            prefix = f"{instruction}<|endofprompt|>"
+        return prefix
+
     def _references(self) -> list[dict]:
         raw = str(getattr(self.config, "reference_audio", "") or "").strip()
         if not raw:
@@ -198,8 +273,8 @@ class SpeechClient:
         return [{"audio": audio_ref(raw), "text": str(getattr(self.config, "reference_text", "") or "")}]
 
     async def synthesize(self, text: str, voice: str = "", speed: float | None = None,
-                         emotion: str = "") -> bytes:
-        payload = self.build_payload(text, voice=voice, speed=speed, emotion=emotion)
+                         emotion: str = "", pitch: float | None = None, instruction: str = "") -> bytes:
+        payload = self.build_payload(text, voice=voice, speed=speed, emotion=emotion, instruction=instruction)
         response = await self._request("post", "/audio/speech", json_body=payload)
         status = self._status(response)
         if status == 200:
@@ -254,3 +329,85 @@ class SpeechClient:
         if status not in (200, 204):
             raise SpeechError(f"HTTP {status}")
         return True
+
+
+# 内置提供方的别名 → 规范名
+_PROVIDER_ALIASES = {"siliconflow": "openai", "custom": "openai"}
+#: 第三方后端包声明提供方的入口点组：entry point 名即 provider 取值，
+#: 值为 `(sdk, config, logger) -> BaseSpeechClient` 的可调用对象
+ENTRY_POINT_GROUP = "erispulse.tts_provider"
+# 进程内注册表：provider 取值 → 客户端工厂
+_provider_registry: dict[str, Callable[..., BaseSpeechClient]] = {}
+
+
+def register_provider(name: str, factory: Callable[..., BaseSpeechClient]) -> None:
+    """注册提供方：同名项被覆盖，优先级高于内置与入口点"""
+    _provider_registry[str(name or "").strip().lower()] = factory
+
+
+def _entry_point_factories() -> dict[str, Callable[..., BaseSpeechClient]]:
+    """读取已安装后端包声明的入口点：包一层加载函数，提供方被选用时才导入后端"""
+
+    def wrap(entry) -> Callable[..., BaseSpeechClient]:
+        def factory(sdk, config, logger=None):
+            return entry.load()(sdk, config, logger)
+
+        return factory
+
+    try:
+        from importlib.metadata import entry_points
+
+        return {str(entry.name).lower(): wrap(entry) for entry in entry_points(group=ENTRY_POINT_GROUP)}
+    except Exception:
+        return {}
+
+
+def registered_providers() -> list[str]:
+    """当前可用的 provider 取值"""
+    names = {"openai", "dashscope", *_PROVIDER_ALIASES, *_provider_registry}
+    names.update(_entry_point_factories())
+    return sorted(names)
+
+
+class UnregisteredProviderClient(BaseSpeechClient):
+    """provider 取值没有任何提供方匹配：请求一律返回带注册表说明的错误"""
+
+    unavailable = True
+
+    def __init__(self, sdk, config, logger=None):
+        super().__init__(sdk, config, logger)
+        self.name = str(getattr(config, "provider", "") or "").strip().lower()
+        self.error = (
+            f"provider '{self.name}' is not registered (available: {', '.join(registered_providers())}); "
+            "install its backend package, or set base_url to use an OpenAI-compatible endpoint"
+        )
+
+    async def synthesize(self, *_args, **_kwargs) -> bytes:
+        raise SpeechError(self.error)
+
+
+def create_client(sdk, config, logger=None) -> BaseSpeechClient:
+    """按配置项 provider 创建提供方客户端"""
+    provider = str(getattr(config, "provider", "siliconflow") or "siliconflow").strip().lower()
+    factory = _provider_registry.get(provider)
+    if factory is None:
+        if provider == "dashscope":
+            from .dashscope import DashScopeSpeechClient
+
+            factory = DashScopeSpeechClient
+        elif provider == "openai" or provider in _PROVIDER_ALIASES:
+            factory = SpeechClient
+        else:
+            factory = _entry_point_factories().get(provider)
+    if factory is not None:
+        try:
+            return factory(sdk, config, logger)
+        except Exception as e:
+            # 后端包加载失败：保持模块可用，请求时返回该错误
+            client = UnregisteredProviderClient(sdk, config, logger)
+            client.error = f"provider '{provider}' failed to load: {type(e).__name__}: {e}"
+            return client
+    if str(getattr(config, "base_url", "") or "").strip():
+        # 未登记的 provider 配了 base_url：按 OpenAI 兼容端点处理
+        return SpeechClient(sdk, config, logger)
+    return UnregisteredProviderClient(sdk, config, logger)

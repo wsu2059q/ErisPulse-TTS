@@ -58,6 +58,10 @@ _TEXTS: dict[str, dict[str, str]] = {
     "delete_need_uri": {"zh-CN": "uri 不能为空", "en": "uri is required"},
     "delete_ok": {"zh-CN": "音色已删除：{uri}", "en": "Voice deleted: {uri}"},
     "delete_failed": {"zh-CN": "删除音色失败：{error}", "en": "Failed to delete voice: {error}"},
+    "voice_mgmt_unsupported": {
+        "zh-CN": "当前提供方不支持在模块内管理音色：把音色 ID 直接填到 default_voice，或作为 voice 参数使用",
+        "en": "This provider does not manage voices here: set default_voice to the voice id, or pass it as voice",
+    },
     "audio_ref_invalid": {
         "zh-CN": "参考音频格式不支持：请给 http(s) URL、本地文件路径或 base64 字符串",
         "en": "Unsupported reference audio: provide an http(s) URL, a local file path or base64 data",

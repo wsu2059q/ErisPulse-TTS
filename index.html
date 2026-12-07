@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ErisPulse-TTS · 让机器人开口说话</title>
+<meta name="description" content="ErisPulse 生态的语音合成模块：内置 SiliconFlow CosyVoice2 与阿里云百炼 DashScope 两个提供方，其他语音服务装上对应的后端就能用。">
+<link rel="icon" type="image/png" href="assets/logo.png">
+<link rel="stylesheet" href="glass.css?v=4">
+<link rel="stylesheet" href="site.css?v=4">
+</head>
+<body class="bg-image" data-bg-level="standard">
+<div class="bg-layer" style="background-image: url('assets/bg.webp')"></div>
+
+<div class="page">
+
+<header class="topbar">
+  <a class="brand" href="#">
+    <img src="assets/logo.png" alt="ErisPulse"><span class="sep" aria-hidden="true"></span><span>TTS</span>
+  </a>
+  <nav class="topnav" aria-label="page nav">
+    <a href="#providers" data-i18n="nav_providers">选提供方</a>
+    <a href="#speak" data-i18n="nav_speak">让机器人说话</a>
+    <a href="#backend" data-i18n="nav_backend">写一个后端</a>
+    <a href="#services" data-i18n="nav_services">服务一览</a>
+  </nav>
+  <div class="actions">
+    <a class="icon-btn" href="https://github.com/wsu2059q/ErisPulse-TTS" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+    <button class="icon-btn lang-btn" id="lang-toggle" type="button" aria-label="切换语言" title="中文 / English">EN</button>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="切换浅色 / 深色" title="切换主题">
+      <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="tags">
+    <span class="badge badge-acc">v0.2.0</span>
+    <span class="badge">MIT</span>
+    <span class="badge">Python 3.10+</span>
+  </div>
+  <h1 data-i18n-html="hero_h1">让机器人<br>开口说话</h1>
+  <p data-i18n="hero_p">一段文字变成一条语音，发到群里，或者交给别的模块使用。TTS 自带两家语音服务，其他服务装上对应的后端就能接入。</p>
+  <div class="install">
+    <code>epsdk install TTS</code>
+    <button class="copy" type="button" data-copy="epsdk install TTS" data-i18n="copy">复制</button>
+  </div>
+  <div class="hero-links">
+    <a class="btn-accent" href="#providers" data-i18n="hero_start">开始配置</a>
+    <a class="btn-accent ghost" href="https://github.com/wsu2059q/ErisPulse-TTS" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</section>
+
+<main class="content">
+
+<div class="callout">
+  <strong data-i18n="callout_when_t">什么时候需要这页</strong><span data-i18n="callout_when">：想让机器人在群里发语音、给角色配音，或者想把自己的语音服务接进 ErisPulse 的时候。</span>
+</div>
+
+<section id="providers" class="section">
+  <h2 data-i18n="providers_h2">选提供方</h2>
+  <p class="lead" data-i18n-html="providers_lead">两家提供方都是填好 API Key 就能用，区别只在 <code>provider</code> 的取值。配置写在框架配置的 <code>[TTS]</code> 段。</p>
+
+  <div class="grid-2">
+    <article class="card">
+      <h3>SiliconFlow <span class="badge badge-ok" data-i18n="badge_default">默认</span></h3>
+      <p data-i18n="sf_p">OpenAI 兼容接口，CosyVoice2 模型，8 种预置音色，可以上传参考音频克隆音色。OpenAI 和任意 OpenAI 兼容端点也是这一套配置。</p>
+      <figure class="code" data-lang="toml">
+        <figcaption><span>config.toml</span><button class="copy" type="button" data-i18n="copy">复制</button></figcaption>
+        <pre><code>[TTS]
+provider = "siliconflow"
+# Key 获取：cloud.siliconflow.cn/account/ak
+api_key = "sk-..."
+model = "FunAudioLLM/CosyVoice2-0.5B"
+default_voice = "FunAudioLLM/CosyVoice2-0.5B:alex"</code></pre>
+      </figure>
+    </article>
+
+    <article class="card">
+      <h3>阿里云百炼 <span class="badge badge-acc" data-i18n="badge_dash">音调 · 风格指令</span></h3>
+      <p data-i18n="dash_p">qwen 系列语音模型，支持复刻音色、调节音调，以及用一句自然语言描述怎么读。任务式接口，慢网络下不会因为一次长请求超时而失败。</p>
+      <figure class="code" data-lang="toml">
+        <figcaption><span>config.toml</span><button class="copy" type="button" data-i18n="copy">复制</button></figcaption>
+        <pre><code>[TTS]
+provider = "dashscope"
+# 填阿里云百炼控制台的 API Key
+api_key = "sk-..."
+model = "qwen-audio-3.1-tts-plus"
+default_voice = "&lt;音色 ID&gt;"
+speed = 1.05                      # 语速倍率
+pitch = 0.95                      # 音调倍率，降低 5%
+instruction = "轻声说话，声音温柔甜美，语速平稳，句尾不要上扬"</code></pre>
+      </figure>
+    </article>
+  </div>
+
+  <div class="card table-card">
+    <h3 data-i18n="param_h3">每家支持哪些参数</h3>
+    <table class="table">
+      <thead><tr><th data-i18n="th_param">参数</th><th data-i18n="th_openai">OpenAI 兼容</th><th data-i18n="th_dashscope">阿里云百炼</th></tr></thead>
+      <tbody>
+        <tr><td><code>voice</code></td><td data-i18n-html="r_voice_o">预设音色带模型前缀，或克隆音色的 <code>uri</code></td><td data-i18n-html="r_voice_d">音色 ID</td></tr>
+        <tr><td><code>speed</code></td><td><span class="yes">✔</span></td><td><span class="yes">✔</span></td></tr>
+        <tr><td><code>pitch</code></td><td><span class="muted" data-i18n="ignored">忽略</span></td><td><span class="yes">✔</span></td></tr>
+        <tr><td><code>emotion</code></td><td data-i18n-html="r_emo_o">CosyVoice 带内前缀</td><td data-i18n-html="r_emo_d">转成 <code>instruction</code></td></tr>
+        <tr><td><code>instruction</code></td><td data-i18n-html="r_ins_o">CosyVoice 带内前缀</td><td><span class="yes">✔</span></td></tr>
+        <tr><td data-i18n="r_mgmt_p">音色列表 / 克隆 / 删除</td><td><span class="yes">✔</span></td><td><span class="muted" data-i18n-html="r_mgmt_d">不支持，直接填音色 ID</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout">
+    <strong data-i18n="callout_cache_t">对某一段音频不满意</strong><span data-i18n="callout_cache">（开头喘气、跑音、吞字）时，改一个字再合成。模块缓存和部分服务端的缓存都以文本加参数为键，原样重试只会拿到同一段音频。</span>
+  </div>
+
+  <div class="card">
+    <h3 data-i18n="reuse_h3">缓存与复用</h3>
+    <ul class="rules">
+      <li data-i18n-html="reuse_1">同一段文本（同一音色、语速、音调、风格指令、格式）只合成一次：群里反复点同一条、多个模块要同一段语音，都直接复用，不重复计费。</li>
+      <li data-i18n-html="reuse_2">合成产物是普通音频文件，<code>tts_synthesize</code> 返回的 <code>path</code> 可以交给任何能发文件的模块复用。</li>
+      <li data-i18n-html="reuse_3">缓存双上限：<code>cache_max_files</code>（默认 500 条）与 <code>cache_max_mb</code>（默认 200MB），超出按修改时间淘汰最旧。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="speak" class="section">
+  <h2 data-i18n="speak_h2">让机器人说话</h2>
+  <p class="lead" data-i18n="speak_lead">两种用法：让 AI 自己决定什么时候说话，或者在自己的模块里调用。</p>
+
+  <div class="grid-2">
+    <article class="card">
+      <h3 data-i18n="qvq_h3">配合 QvQChat，不用写代码</h3>
+      <p data-i18n-html="qvq_p">装了 QvQChat 之后，AI 判断适合发语音时，会在回复里写 <code>[语音:要说的话]</code>。投递层合成好再按当前会话发出，合成失败自动改发文字。</p>
+      <div class="chat" aria-label="chat example">
+        <div class="msg me" data-i18n="chat_me">晚上好</div>
+        <div class="msg bot" id="voice-bubble" role="button" tabindex="0" title="点击试听">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="dur" id="voice-dur">3″</span>
+          <audio class="chat-audio" src="assets/voice/sample.mp3" preload="metadata"></audio>
+        </div>
+        <div class="chat-raw" data-i18n-html="chat_raw">模型写的是 <code>[语音:我能总结群聊、记住重要的事，还能写代码、查资料、生成图片和语音哦～]</code></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <h3 data-i18n="own_h3">在自己的模块里调用</h3>
+      <figure class="code" data-lang="python">
+        <figcaption><span>my_module.py</span><button class="copy" type="button" data-i18n="copy">复制</button></figcaption>
+        <pre><code># 一步：合成并发送到会话
+reply = await sdk.module.call(
+    "TTS", "tts_speak",
+    text="签到成功～", platform="onebot11", target_id="群号",
+)
+
+# 只合成：拿到音频文件，交给别的发送方式
+result = await sdk.module.call("TTS", "tts_synthesize", text="今天也要加油哦")
+audio_path = result["path"]</code></pre>
+      </figure>
+      <p class="note" data-i18n-html="own_note">TTS 不是必需依赖。在自己模块的类上写 <code>optional_modules = ["TTS"]</code>，没装 TTS 时模块照常加载。</p>
+    </article>
+  </div>
+</section>
+
+<section id="backend" class="section">
+  <h2 data-i18n="backend_h2">写一个后端</h2>
+  <p class="lead" data-i18n="backend_lead">后端是一个独立的包，只依赖 ErisPulse-TTS。分三步。</p>
+
+  <div class="card">
+    <h3><span class="step">1</span><span data-i18n="b1_h3">写一个类</span></h3>
+    <p data-i18n-html="b1_p">继承 <code>TTS.provider.BaseSpeechClient</code>。基类提供带鉴权、地址前缀和超时的 <code>_request</code> 等收发方法；<code>self.config</code> 是宿主的 <code>[TTS]</code> 配置，后端私有的设置读 <code>provider_options</code>。</p>
+    <figure class="code" data-lang="python">
+      <figcaption><span>example_client.py</span><button class="copy" type="button" data-i18n="copy">复制</button></figcaption>
+      <pre><code># ErisPulse-TTS 安装后的导入包名是 TTS
+from TTS.provider import BaseSpeechClient, SpeechError
+
+
+class ExampleClient(BaseSpeechClient):
+    name = "example"                                  # 提供方标识
+    supports = frozenset({"speed", "instruction"})    # 进入请求的参数
+    manages_voices = False                            # 是否在模块内列出 / 克隆 / 删除音色
+
+    def system_voices(self) -&gt; list[dict]:
+        return [{"voice": "narrator", "name": "narrator", "label": "旁白", "gender": "female"}]
+
+    async def synthesize(self, text, voice="", speed=None, emotion="", pitch=None, instruction=""):
+        options = getattr(self.config, "provider_options", {}) or {}   # 后端自己的配置
+        body = {"text": text, "voice": str(voice or "narrator").strip()}
+        if instruction:
+            body["style"] = instruction
+        response = await self._request("post", options.get("path", "/synth"), json_body=body)
+        status = self._status(response)
+        raw = await self._read_bytes(response)
+        if status != 200 or not raw:
+            raise SpeechError(f"HTTP {status} {await self._error_detail(response, raw)}".strip())
+        return raw</code></pre>
+    </figure>
+  </div>
+
+  <div class="grid-2">
+    <article class="card">
+      <h3><span class="step">2</span><span data-i18n="b2_h3">声明入口点</span></h3>
+      <p data-i18n-html="b2_p">在包的 <code>pyproject.toml</code> 里登记，入口点组是 <code>erispulse.tts_provider</code>。</p>
+      <figure class="code" data-lang="toml">
+        <figcaption><span>pyproject.toml</span><button class="copy" type="button" data-i18n="copy">复制</button></figcaption>
+        <pre><code>[project]
+name = "ErisPulse-TTS-Example"
+dependencies = ["ErisPulse-TTS&gt;=0.2.0"]
+
+[project.entry-points."erispulse.tts_provider"]
+example = "tts_example:ExampleClient"      # 包路径:类名</code></pre>
+      </figure>
+    </article>
+
+    <article class="card">
+      <h3><span class="step">3</span><span data-i18n="b3_h3">用户填 provider</span></h3>
+      <p data-i18n-html="b3_p">装上后端包，把 <code>provider</code> 填成入口点的名字。</p>
+      <figure class="code" data-lang="toml">
+        <figcaption><span>config.toml</span><button class="copy" type="button" data-i18n="copy">复制</button></figcaption>
+        <pre><code>[TTS]
+provider = "example"
+base_url = "https://tts.example.com/v1"
+api_key = "..."
+provider_options = { path = "/synth" }</code></pre>
+      </figure>
+    </article>
+  </div>
+
+  <div class="card">
+    <h3 data-i18n="rules_h3">几点约定</h3>
+    <ul class="rules">
+      <li data-i18n-html="rule_1"><code>supports</code> 里的参数才会进入请求，其余参数被忽略，并列在 <code>tts_synthesize</code> 的 <code>ignored</code> 里。</li>
+      <li data-i18n-html="rule_2">需要音色管理时把 <code>manages_voices</code> 设为 <code>True</code>，并实现 <code>list_voices()</code>、<code>clone_voice()</code>、<code>delete_voice()</code>。</li>
+      <li data-i18n-html="rule_3">合成失败抛 <code>SpeechError</code>，模块把它转成服务的错误返回。</li>
+      <li data-i18n-html="rule_4">内置提供方优先于同名入口点；进程内也可以用 <code>TTS.provider.register_provider(name, factory)</code> 注册。</li>
+      <li data-i18n-html="rule_5">后端包加载失败时模块保持加载，<code>tts_status</code> 的 <code>error</code> 给出原因。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="services" class="section">
+  <h2 data-i18n="services_h2">服务一览</h2>
+  <p class="lead" data-i18n="services_lead">装上 TTS 后，这些服务经 QvQChat 的生态桥变成 AI 工具，也可以被其他模块调用。</p>
+  <div class="card table-card">
+    <table class="table">
+      <thead><tr><th data-i18n="th_service">服务</th><th data-i18n="th_desc">说明</th><th data-i18n="th_level">级别</th></tr></thead>
+      <tbody>
+        <tr><td><code>tts_speak</code></td><td data-i18n="s_speak">合成并直接发送语音到指定会话</td><td><span class="badge">safe</span></td></tr>
+        <tr><td><code>tts_synthesize</code></td><td data-i18n-html="s_synth">只合成，返回本地音频路径；<code>ignored</code> 列出当前提供方不支持的参数</td><td><span class="badge">safe</span></td></tr>
+        <tr><td><code>tts_voices</code></td><td data-i18n="s_voices">系统预设与已上传的克隆音色</td><td><span class="badge">safe</span></td></tr>
+        <tr><td><code>tts_clone</code></td><td data-i18n="s_clone">上传参考音频创建音色（OpenAI 兼容提供方）</td><td><span class="badge badge-er">admin</span></td></tr>
+        <tr><td><code>tts_delete_voice</code></td><td data-i18n="s_delete">删除克隆音色</td><td><span class="badge badge-er">admin</span></td></tr>
+        <tr><td><code>tts_status</code></td><td data-i18n="s_status">提供方、可用提供方、支持的参数与缓存统计</td><td><span class="badge">safe</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <span>ErisPulse-TTS · MIT</span>
+  <a href="https://github.com/wsu2059q/ErisPulse-TTS" target="_blank" rel="noopener">GitHub</a>
+  <a href="https://pypi.org/project/ErisPulse-TTS/" target="_blank" rel="noopener">PyPI</a>
+  <a href="https://www.erisdev.com" target="_blank" rel="noopener">ErisPulse</a>
+</footer>
+
+</div>
+<img class="mascot" src="assets/emote/mascot.png" alt="" aria-hidden="true">
+<script src="site.js?v=4"></script>
+</body>
+</html>

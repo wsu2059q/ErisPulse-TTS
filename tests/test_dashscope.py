@@ -21,7 +21,7 @@ from TTS.provider import (
 
 from fakes import FakeHTTPClient, FakeHTTPResponse, FakeSDK, make_config, make_main
 
-SUBMIT = ("post", "/api/v1/services/audio/tts/generation")
+SUBMIT = ("post", "/api/v1/services/audio/tts/SpeechSynthesizer")
 
 
 def make_dashscope(routes=None, **cfg):
@@ -153,10 +153,11 @@ async def test_synthesize_submits_polls_and_downloads():
     assert await client.synthesize("你好", pitch=0.95) == b"MP3DATA"
     method, url, kwargs = http.requests[0]
     assert method == "post"
-    assert url == "https://dashscope.aliyuncs.com/api/v1/services/audio/tts/generation"
-    assert kwargs["headers"]["X-DashScope-Async"] == "enable"
+    assert url == "https://dashscope.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer"
+    assert "X-DashScope-Async" not in kwargs["headers"]
     assert kwargs["headers"]["Authorization"] == "Bearer k"
     assert kwargs["json"]["parameters"]["pitch"] == 0.95
+    # 旧账号响应仍带 task_id：任务轮询兜底保留
     assert http.requests[1][1].endswith("/api/v1/tasks/t1")
     download = next(r for r in http.requests if r[1] == "https://oss.test/a.mp3")
     assert "Authorization" not in download[2].get("headers", {})
@@ -190,6 +191,16 @@ async def test_audio_returned_without_task():
     assert await client.synthesize("x") == b"WAVDATA"
 
 
+async def test_sync_response_downloads_audio_url():
+    """SpeechSynthesizer 同步响应：output.audio.url 直下，不轮询任务"""
+    client, http = make_dashscope({
+        SUBMIT: FakeHTTPResponse(200, json_data={"output": {"audio": {"url": "https://oss.test/a.mp3"}}}),
+        ("get", "/a.mp3"): FakeHTTPResponse(200, b"SYNCDATA"),
+    })
+    assert await client.synthesize("你好") == b"SYNCDATA"
+    assert not any("tasks" in r[1] for r in http.requests)
+
+
 # ==================== 服务层 ====================
 
 
@@ -209,7 +220,7 @@ async def test_cache_distinguishes_instruction(tmp_path):
     first = await main.tts_synthesize("你好", instruction="温柔")
     second = await main.tts_synthesize("你好", instruction="活泼")
     assert first["path"] != second["path"]
-    assert len([r for r in http.requests if r[1].endswith("/tts/generation")]) == 2
+    assert len([r for r in http.requests if r[1].endswith("/tts/SpeechSynthesizer")]) == 2
     assert (await main.tts_synthesize("你好", instruction="温柔"))["cached"] == 1
 
 

@@ -32,7 +32,7 @@ from .Config import TTSConfig
 from .provider import create_client
 from .service import ACCESS, SCHEMAS, ServiceMixin
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 SERVICES = [
     {

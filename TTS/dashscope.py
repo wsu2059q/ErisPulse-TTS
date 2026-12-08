@@ -1,9 +1,12 @@
 """阿里云百炼（DashScope）语音合成提供方。
 
 只依赖 sdk.client（aiohttp 封装），不引入 SDK：
-- POST {base}/api/v1/services/audio/tts/generation  提交合成任务（X-DashScope-Async: enable）
-- GET  {base}/api/v1/tasks/{task_id}                  轮询任务状态
-- GET  {audio.url}                                    下载音频
+- POST {base}/api/v1/services/audio/tts/SpeechSynthesizer  同步合成（不带异步头）
+- GET  {audio.url}                                         下载音频
+
+历史端点 /audio/tts/generation 已不可用（400 url error）；那个端点原本走
+X-DashScope-Async 任务轮询，而当前模型（qwen-audio-tts 系）不支持异步调用。
+新响应直接带 output.audio（url/base64）；仍返回 task_id 的旧账号按任务轮询兜底。
 """
 from __future__ import annotations
 
@@ -33,9 +36,10 @@ class DashScopeSpeechClient(BaseSpeechClient):
     # 音色的列出 / 克隆 / 删除未接入：voice 直接填音色 ID
     manages_voices = False
 
-    SUBMIT_PATH = "/api/v1/services/audio/tts/generation"
+    SUBMIT_PATH = "/api/v1/services/audio/tts/SpeechSynthesizer"
     TASK_PATH = "/api/v1/tasks/{task_id}"
-    ASYNC_HEADERS = {"X-DashScope-Async": "enable"}
+# 同步端点：不能带 X-DashScope-Async（当前 API Key / 模型不支持异步，返回 403）
+    ASYNC_HEADERS: dict = {}
 
     def __init__(self, sdk, config, logger=None):
         super().__init__(sdk, config, logger)
